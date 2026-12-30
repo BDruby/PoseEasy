@@ -174,10 +174,16 @@ export interface FavoritesState {
   portraits: string[];
 }
 
+export type ImageResolutionTier = '1K' | '2K' | '4K';
+
+export type OpenAIQuality = 'auto' | 'low' | 'medium' | 'high';
+
 export interface ApiProviderConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
+  imageSize?: ImageResolutionTier;
+  quality?: OpenAIQuality;
 }
 
 export type ApiConfigMap = Record<ApiProvider, ApiProviderConfig>;

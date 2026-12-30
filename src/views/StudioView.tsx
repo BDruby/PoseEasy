@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Copy,
   Dices,
   Download,
@@ -18,15 +19,18 @@ import { useApp } from '../store/AppContext';
 import {
   ASPECT_RATIOS,
   CONTACT_TEMPLATES,
+  DEFAULT_API_CONFIGS,
   LENS_OPTIONS,
   LIGHTING_OPTIONS,
+  OFFICIAL_PROXY_AI_HOSTS,
   PROVIDER_META,
+  PROVIDER_MODEL_PRESETS,
   STYLE_PRESETS,
 } from '../lib/constants';
 import { compilePrompt } from '../lib/promptCompiler';
 import { renderContactSheetCanvas } from '../lib/canvasComposer';
-import { runImageGeneration } from '../lib/aiGenerator';
-import type { ApiProvider, ContactSheetTemplate, PromptFormat } from '../types';
+import { probeComfyUI, runImageGeneration } from '../lib/aiGenerator';
+import type { ApiProvider, ContactSheetTemplate, ImageResolutionTier, OpenAIQuality, PromptFormat } from '../types';
 
 export function StudioView() {
   const {
@@ -64,6 +68,31 @@ export function StudioView() {
   const [provider, setProvider] = useState<ApiProvider>('gemini');
   const [showApiPanel, setShowApiPanel] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [probingComfy, setProbingComfy] = useState(false);
+
+  const activeApi = apiConfigs[provider];
+  const recommendedModel = DEFAULT_API_CONFIGS[provider].model;
+  const presets = PROVIDER_MODEL_PRESETS[provider];
+  const isCustomBaseUrl = (() => {
+    if (provider === 'comfyui') return false;
+    try {
+      return !OFFICIAL_PROXY_AI_HOSTS.has(new URL(activeApi.baseUrl).hostname);
+    } catch {
+      return false;
+    }
+  })();
+
+  const handleProbeComfy = async () => {
+    setProbingComfy(true);
+    const res = await probeComfyUI(activeApi.baseUrl);
+    setProbingComfy(false);
+    if (res.ok) {
+      updateApiConfig('comfyui', { baseUrl: res.endpoint });
+      toast.success(res.detail);
+    } else {
+      toast.error(res.detail);
+    }
+  };
 
   const compiledPrompt = useMemo(
     () => compilePrompt(recipe, promptFormat),
@@ -234,7 +263,13 @@ export function StudioView() {
                 : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-ink)]'
             }`}
           >
-            <Settings2 className="h-3.5 w-3.5" /> API 接口配置
+            <Settings2 className="h-3.5 w-3.5" />
+            <span>{activeApi.model === 'local-workflow' ? 'ComfyUI' : activeApi.model}</span>
+            {provider !== 'comfyui' && (
+              <span className="font-mono-tech text-[10px] text-[var(--text-faint)]">
+                {activeApi.imageSize || '2K'}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -257,38 +292,157 @@ export function StudioView() {
                 </button>
               ))}
             </div>
-            <p className="text-[11.5px] text-[var(--text-faint)]">Key 仅保存在本地浏览器 localStorage，不上传任何第三方服务器。</p>
+            <p className="text-[11.5px] text-[var(--text-faint)]">
+              Key 仅保存在本地浏览器 localStorage；官方域名自动走同源代理防跨域。
+            </p>
           </div>
-          <p className="text-[12.5px] text-[var(--text-muted)]">{PROVIDER_META[provider].note}</p>
-          <div className="grid gap-3 md:grid-cols-3">
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12.5px] text-[var(--text-muted)]">{PROVIDER_META[provider].note}</p>
+            {activeApi.model !== recommendedModel && (
+              <button
+                type="button"
+                onClick={() => updateApiConfig(provider, { model: recommendedModel, imageSize: '2K' })}
+                className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors cursor-pointer"
+              >
+                切换最新推荐：{recommendedModel}
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {provider !== 'comfyui' && (
+              <label className="space-y-1">
+                <span className="text-[11.5px] font-medium text-[var(--text-muted)]">API Key</span>
+                <input
+                  type="password"
+                  value={activeApi.apiKey}
+                  onChange={(e) => updateApiConfig(provider, { apiKey: e.target.value })}
+                  placeholder={PROVIDER_META[provider].keyHint}
+                  className="h-9.5 w-full rounded-lg border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-3 font-mono-tech text-[12px] text-[var(--text-ink)] outline-none focus:border-[var(--accent)]"
+                />
+              </label>
+            )}
+
             <label className="space-y-1">
-              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">API Key</span>
-              <input
-                type="password"
-                value={apiConfigs[provider].apiKey}
-                onChange={(e) => updateApiConfig(provider, { apiKey: e.target.value })}
-                placeholder={PROVIDER_META[provider].keyHint}
-                className="h-9.5 w-full rounded-lg border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-3 font-mono-tech text-[12px] text-[var(--text-ink)] outline-none focus:border-[var(--accent)]"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">Base URL</span>
+              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">
+                Base URL {isCustomBaseUrl && <span className="text-[var(--warn)]">（浏览器直连）</span>}
+              </span>
               <input
                 type="text"
-                value={apiConfigs[provider].baseUrl}
+                value={activeApi.baseUrl}
                 onChange={(e) => updateApiConfig(provider, { baseUrl: e.target.value })}
                 className="h-9.5 w-full rounded-lg border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-3 font-mono-tech text-[12px] text-[var(--text-ink)] outline-none focus:border-[var(--accent)]"
               />
             </label>
+
             <label className="space-y-1">
-              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">模型 ID</span>
+              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">主流预设模型</span>
+              <select
+                value={presets.some((m) => m.id === activeApi.model) ? activeApi.model : '__custom__'}
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') {
+                    updateApiConfig(provider, { model: e.target.value });
+                  }
+                }}
+                className="h-9.5 w-full rounded-lg border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-2.5 text-[12px] text-[var(--text-ink)] outline-none focus:border-[var(--accent)]"
+              >
+                {presets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+                {!presets.some((m) => m.id === activeApi.model) && (
+                  <option value="__custom__">自定义：{activeApi.model}</option>
+                )}
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-[11.5px] font-medium text-[var(--text-muted)]">自定义模型 ID（可手改）</span>
               <input
                 type="text"
-                value={apiConfigs[provider].model}
+                value={activeApi.model}
                 onChange={(e) => updateApiConfig(provider, { model: e.target.value })}
                 className="h-9.5 w-full rounded-lg border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-3 font-mono-tech text-[12px] text-[var(--text-ink)] outline-none focus:border-[var(--accent)]"
               />
             </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hair)] pt-3">
+            {provider === 'comfyui' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  ['http://127.0.0.1:8000', 'Desktop 8000'],
+                  ['http://127.0.0.1:8188', '源码版 8188'],
+                  ['/comfy', '本地 dev /comfy'],
+                ] as const).map(([url, label]) => (
+                  <button
+                    key={url}
+                    type="button"
+                    onClick={() => updateApiConfig('comfyui', { baseUrl: url })}
+                    className={`rounded-full px-3 py-1 font-mono-tech text-[11px] cursor-pointer ${
+                      activeApi.baseUrl === url
+                        ? 'bg-[var(--text-ink)] text-[var(--bg-canvas)]'
+                        : 'border border-[var(--border-hair)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={probingComfy}
+                  onClick={handleProbeComfy}
+                  className="flex h-8 items-center gap-1.5 rounded-full bg-[var(--depth)] px-3.5 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  {probingComfy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  检测连接
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11.5px] font-medium text-[var(--text-muted)]">输出分辨率</span>
+                  {(['1K', '2K', '4K'] as ImageResolutionTier[]).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => updateApiConfig(provider, { imageSize: sz })}
+                      className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[11px] cursor-pointer ${
+                        (activeApi.imageSize || '2K') === sz
+                          ? 'bg-[var(--text-ink)] text-[var(--bg-canvas)]'
+                          : 'border border-[var(--border-hair)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+
+                {provider === 'openai' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11.5px] font-medium text-[var(--text-muted)]">画质</span>
+                    <select
+                      value={activeApi.quality || 'high'}
+                      onChange={(e) => updateApiConfig('openai', { quality: e.target.value as OpenAIQuality })}
+                      className="h-7 rounded-full border border-[var(--border-hair)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] text-[var(--text-ink)] outline-none"
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isCustomBaseUrl && (
+              <span className="text-[11px] text-[var(--warn)]">
+                提示：自定义中转站将从浏览器直接发起请求，请确保目标站已开启 CORS。
+              </span>
+            )}
           </div>
         </section>
       )}

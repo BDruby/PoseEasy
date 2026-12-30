@@ -218,58 +218,118 @@ export const CONTACT_TEMPLATES: { id: ContactSheetTemplate; label: string; desc:
   { id: 'clean', label: '极简无字拼板', desc: '1800 × 1000 · 纯图零标注防干扰', size: [1800, 1000] },
 ];
 
+export interface ModelPresetOption {
+  id: string;
+  label: string;
+  tier: 'flagship' | 'balanced' | 'fast' | 'legacy';
+}
+
+const DEFAULT_COMFY_URL =
+  typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
+    ? 'http://127.0.0.1:8000'
+    : '/comfy';
+
 export const DEFAULT_API_CONFIGS: ApiConfigMap = {
   gemini: {
     apiKey: '',
     baseUrl: 'https://generativelanguage.googleapis.com',
-    model: 'gemini-3.1-flash-image-preview',
+    model: 'gemini-nano-banana-3',
+    imageSize: '2K',
   },
   openai: {
     apiKey: '',
     baseUrl: 'https://api.openai.com',
-    model: 'gpt-image-1.5',
+    model: 'gpt-image-2.6-sunburst',
+    imageSize: '2K',
+    quality: 'high',
   },
   qwen: {
     apiKey: '',
     baseUrl: 'https://dashscope.aliyuncs.com',
-    model: 'qwen-image-edit-plus',
+    model: 'qwen-image-3.5',
+    imageSize: '2K',
   },
   doubao: {
     apiKey: '',
     baseUrl: 'https://ark.cn-beijing.volces.com',
-    model: 'doubao-seedream-4-5-251128',
+    model: 'doubao-seedream-5-5-261028',
+    imageSize: '2K',
   },
   comfyui: {
     apiKey: '',
-    baseUrl: '/comfy',
+    baseUrl: DEFAULT_COMFY_URL,
     model: 'local-workflow',
+    imageSize: '2K',
   },
 };
+
+export const PROVIDER_MODEL_PRESETS: Record<ApiProvider, ModelPresetOption[]> = {
+  gemini: [
+    { id: 'gemini-nano-banana-3', label: 'Nano Banana 3（旗舰 · 原生 2K/4K/RGBA）', tier: 'flagship' },
+    { id: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image（多图角色一致性）', tier: 'flagship' },
+    { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（均衡主力）', tier: 'balanced' },
+    { id: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image（高速）', tier: 'fast' },
+    { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash Lite Image（低成本）', tier: 'fast' },
+    { id: 'gemini-3.1-flash-image-preview', label: '3.1 Flash Image Preview（旧预览）', tier: 'legacy' },
+  ],
+  openai: [
+    { id: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst（高精度首选）', tier: 'flagship' },
+    { id: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare（高速迭代）', tier: 'fast' },
+    { id: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst（上一代精修）', tier: 'balanced' },
+    { id: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare（上一代高速）', tier: 'balanced' },
+    { id: 'gpt-image-1.5', label: 'GPT Image 1.5（旧 1.x 兼容）', tier: 'legacy' },
+  ],
+  qwen: [
+    { id: 'qwen-image-3.5', label: 'Qwen-Image 3.5（最新 · 多图合成/透明底）', tier: 'flagship' },
+    { id: 'qwen-image-3.0-pro', label: 'Qwen-Image 3.0 Pro（复杂排版/高清）', tier: 'flagship' },
+    { id: 'qwen-image-3.0', label: 'Qwen-Image 3.0（标准主力）', tier: 'balanced' },
+    { id: 'qwen-image-2.1-pro', label: 'Qwen-Image 2.1 Pro', tier: 'balanced' },
+    { id: 'qwen-image-2.0-pro', label: 'Qwen-Image 2.0 Pro', tier: 'balanced' },
+    { id: 'qwen-image-edit-plus', label: 'Qwen-Image Edit Plus（旧版兼容）', tier: 'legacy' },
+  ],
+  doubao: [
+    { id: 'doubao-seedream-5-5-261028', label: 'Seedream 5.5（最新 · RGBA/多轮稳定）', tier: 'flagship' },
+    { id: 'doubao-seedream-5-0-flash-260915', label: 'Seedream 5.0 Flash（高速）', tier: 'fast' },
+    { id: 'doubao-seedream-5-0-260128', label: 'Seedream 5.0 标准版', tier: 'balanced' },
+    { id: 'doubao-seedream-4-5-251128', label: 'Seedream 4.5（多图融合兼容）', tier: 'balanced' },
+    { id: 'doubao-seedream-4-0-250828', label: 'Seedream 4.0（旧版兼容）', tier: 'legacy' },
+  ],
+  comfyui: [
+    { id: 'local-workflow', label: '自动探测本地服务（8000 / 8188）', tier: 'balanced' },
+  ],
+};
+
+export const OFFICIAL_PROXY_AI_HOSTS = new Set([
+  'generativelanguage.googleapis.com',
+  'api.openai.com',
+  'dashscope.aliyuncs.com',
+  'ark.cn-beijing.volces.com',
+]);
 
 export const PROVIDER_META: Record<ApiProvider, { label: string; note: string; keyHint: string }> = {
   gemini: {
     label: 'Google Gemini',
-    note: '原生多图参考 + 2K/4K 输出，支持角色一致性',
+    note: '默认 Nano Banana 3（原生 2K/4K/多图一致性）；支持填入兼容中转站 Base URL 直连',
     keyHint: 'AIza...',
   },
   openai: {
     label: 'OpenAI GPT Image',
-    note: '多图 Edit 融合自然，光影与中文文字理解强',
+    note: '默认 GPT Image 2.6 Sunburst（JSON 多图 /v1/images/edits，兼容 1.x multipart）',
     keyHint: 'sk-...',
   },
   qwen: {
     label: '阿里云百炼 Qwen',
-    note: '中文穿搭理解极佳，支持智能改写（走本地代理防跨域）',
+    note: '默认 Qwen-Image 3.5（官方域名自动走同源代理防跨域，中文穿搭理解极强）',
     keyHint: 'sk-...',
   },
   doubao: {
     label: '火山方舟 Doubao',
-    note: 'Seedream 多图融合快速，国风人像表现突出',
+    note: '默认 Seedream 5.5（2K/4K 多图融合稳定，官方域名自动走同源代理防跨域）',
     keyHint: 'ark-...',
   },
   comfyui: {
     label: '本地 ComfyUI',
-    note: '免 Key 直连本机工作流，默认转发 /comfy → 127.0.0.1:8000',
+    note: '免 Key 探测本机 ComfyUI：Desktop 默认 127.0.0.1:8000，源码/便携版 127.0.0.1:8188（本地 dev 支持 /comfy 免跨域代理）',
     keyHint: '无需 Key',
   },
 };
